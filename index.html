@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Game quản lý: từ một chiếc bàn làm việc đến tập đoàn toàn cầu. Chơi miễn phí trên trình duyệt.">
+<title>Đế Chế Văn Phòng</title>
+<style>
+  :root{
+    --bg:#d9e4ec; --panel:#f5f9fc; --ink:#1b2a41; --muted:#5a6b82; --line:#bccbd8;
+    --accent:#0f8b8d; --accent-ink:#ffffff; --gold:#e0a100; --btn-off:#c9d4de;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#0e1824; --panel:#162536; --ink:#e6eef6; --muted:#9db0c4; --line:#2a3f56;
+      --accent:#21b3b5; --accent-ink:#06222a; --gold:#f2c14e; --btn-off:#25384c}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",Verdana,sans-serif;min-height:100vh;
+    padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+  .app{max-width:1000px;margin:0 auto;display:grid;gap:12px;grid-template-columns:1fr}
+  @media(min-width:860px){.app{grid-template-columns:1.1fr 1fr;align-items:start}.top{grid-column:1/-1}}
+  .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+  h1{margin:0;font-size:1.5rem}
+  .rank{color:var(--muted);font-size:.9rem}
+  .money{font-size:2rem;font-weight:700;color:var(--gold);line-height:1}
+  .rate{color:var(--muted);font-size:.9rem}
+  .card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:12px}
+  canvas{width:100%;height:auto;display:block;border-radius:10px;aspect-ratio:16/10}
+  .cap{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem;margin-top:8px}
+  #work{position:relative;width:100%;margin-top:10px;padding:14px;font-size:1.1rem;font-weight:700;border:0;border-radius:12px;
+    background:var(--accent);color:var(--accent-ink);cursor:pointer;overflow:hidden;user-select:none;touch-action:manipulation}
+  #work:active{transform:scale(.98)}
+  #work small{display:block;font-weight:400;opacity:.85}
+  .float{position:absolute;pointer-events:none;font-weight:700;animation:up .8s ease-out forwards}
+  @keyframes up{to{transform:translateY(-40px);opacity:0}}
+  @media(prefers-reduced-motion:reduce){.float{animation-duration:.01s}}
+  .tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+  .tabs button{flex:1;min-width:70px;padding:8px 4px;font:inherit;font-size:.9rem;border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;cursor:pointer}
+  .tabs button[aria-selected="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .item:last-child{border-bottom:0}
+  .item b{display:block}
+  .item span{color:var(--muted);font-size:.85rem}
+  .buy{flex:none;min-width:104px;padding:8px 10px;font:inherit;font-weight:700;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+  .buy:disabled{background:var(--btn-off);color:var(--muted);cursor:not-allowed}
+  .done{color:var(--accent);font-weight:700;min-width:104px;text-align:center}
+  button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  .foot{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+  .foot button{font:inherit;font-size:.8rem;background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:999px;font-size:.9rem;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Đế Chế Văn Phòng</h1>
+      <div class="rank" id="rank"></div>
+    </div>
+    <div style="text-align:right">
+      <div class="money" id="money">$0</div>
+      <div class="rate" id="rate"></div>
+    </div>
+  </header>
+
+  <section class="card">
+    <canvas id="cv" width="800" height="500" aria-label="Văn phòng của bạn"></canvas>
+    <div class="cap"><span id="tierName"></span><span id="slots"></span></div>
+    <button id="work"><span id="workMain">Ký hợp đồng</span><small id="workSub"></small></button>
+  </section>
+
+  <section class="card">
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="staff" aria-selected="true">Nhân sự</button>
+      <button role="tab" data-tab="office" aria-selected="false">Văn phòng</button>
+      <button role="tab" data-tab="branch" aria-selected="false">Chi nhánh</button>
+      <button role="tab" data-tab="upg" aria-selected="false">Nâng cấp</button>
+    </div>
+    <div id="panel"></div>
+    <div class="foot"><button id="save">Lưu game</button><button id="reset">Chơi lại từ đầu</button></div>
+  </section>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+  // ---------- Dữ liệu ----------
+  const STAFF = [
+    {id:0, name:'Thực tập sinh', inc:0.2,   base:15,    color:'#7bc67b', desc:'Pha cà phê, photo giấy tờ'},
+    {id:1, name:'Nhân viên',     inc:1.5,   base:120,   color:'#4aa3df', desc:'Chăm sóc khách hàng'},
+    {id:2, name:'Quản lý',       inc:10,    base:1100,  color:'#a971d6', desc:'Chốt các hợp đồng lớn'},
+    {id:3, name:'Giám đốc',      inc:80,    base:12000, color:'#e0a100', desc:'Hoạch định chiến lược'}
+  ];
+  const TIERS = [
+    {name:'Bàn làm việc góc phòng', cap:4,  cost:0,      cols:2, rows:2, sky:'#cfe3f0'},
+    {name:'Văn phòng nhỏ',          cap:10, cost:300,    cols:5, rows:2, sky:'#c4dcec'},
+    {name:'Cả tầng lầu',            cap:20, cost:4000,   cols:5, rows:4, sky:'#b5d2e6'},
+    {name:'Tòa nhà riêng',          cap:36, cost:60000,  cols:6, rows:6, sky:'#a3c5de'},
+    {name:'Trụ sở tập đoàn',        cap:60, cost:800000, cols:10,rows:6, sky:'#8fb7d6'}
+  ];
+  const BRANCHES = [
+    {name:'TP. Hồ Chí Minh', bonus:0.15, cost:2500},
+    {name:'Hà Nội',          bonus:0.20, cost:20000},
+    {name:'Singapore',       bonus:0.30, cost:150000},
+    {name:'Tokyo',           bonus:0.40, cost:1.2e6},
+    {name:'London',          bonus:0.50, cost:1e7},
+    {name:'New York',        bonus:0.75, cost:8e7}
+  ];
+  const UPGRADES = [
+    {name:'Danh thiếp đẹp',     desc:'Tiền mỗi lần ký hợp đồng ×2',  cost:150,    type:'click', m:2},
+    {name:'Cà phê miễn phí',    desc:'Thu nhập nhân sự ×1,25',       cost:800,    type:'inc',   m:1.25},
+    {name:'Bộ lễ phục chuyên nghiệp', desc:'Tiền mỗi lần ký hợp đồng ×2', cost:2500, type:'click', m:2},
+    {name:'Máy lạnh trung tâm', desc:'Thu nhập nhân sự ×1,25',       cost:15000,  type:'inc',   m:1.25},
+    {name:'Phòng họp kính',     desc:'Tiền mỗi lần ký hợp đồng ×2',  cost:40000,  type:'click', m:2},
+    {name:'Phần mềm ERP',       desc:'Thu nhập nhân sự ×1,5',        cost:250000, type:'inc',   m:1.5},
+    {name:'Trợ lý AI',          desc:'Thu nhập nhân sự ×2',          cost:5e6,    type:'inc',   m:2}
+  ];
+  const RANKS = [[0,'Người mới khởi nghiệp'],[1e3,'Chủ tiệm nhỏ'],[5e4,'Giám đốc startup'],[1e6,'Doanh nhân triệu đô'],[1e8,'Chủ tịch tập đoàn'],[1e10,'Huyền thoại kinh doanh']];
+  const KEY = 'office-tycoon-v1';
+
+  // ---------- Trạng thái ----------
+  let S = fresh();
+  function fresh(){ return {money:0, total:0, emps:[], tier:0, br:[], up:[], last:Date.now()}; }
+  let tab = 'staff';
+
+  const $ = id => document.getElementById(id);
+  function fmt(n){
+    if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1) : Math.floor(n).toString();
+    const u = ['K','M','B','T','Qa','Qi'];
+    let i = -1;
+    while (n >= 1000 && i < u.length - 1){ n /= 1000; i++; }
+    return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + u[i];
+  }
+  const count = id => S.emps.filter(e => e === id).length;
+  const cost = id => Math.ceil(STAFF[id].base * Math.pow(1.15, count(id)));
+  const mult = type => UPGRADES.reduce((m,u,i) => S.up[i] && u.type === type ? m*u.m : m, 1);
+  const branchMult = () => 1 + BRANCHES.reduce((s,b,i) => S.br[i] ? s + b.bonus : s, 0);
+  const income = () => S.emps.reduce((s,id) => s + STAFF[id].inc, 0) * mult('inc') * branchMult();
+  const clickVal = () => (1 + income() * 0.1) * mult('click') * branchMult();
+  const cap = () => TIERS[S.tier].cap;
+
+  // ---------- Lưu / tải ----------
+  function save(quiet){
+    S.last = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(S)); if (!quiet) toast('Đã lưu game'); }
+    catch(e){ if (!quiet) toast('Không lưu được trên trình duyệt này'); }
+  }
+  function load(){
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return;
+      S = Object.assign(fresh(), JSON.parse(raw));
+      const secs = Math.min((Date.now() - S.last) / 1000, 4 * 3600);
+      const gain = income() * secs * 0.5;
+      if (gain >= 1){ S.money += gain; S.total += gain; toast('Khi bạn vắng mặt, công ty kiếm được $' + fmt(gain)); }
+    } catch(e){}
+  }
+
+  // ---------- Hành động ----------
+  function spend(c){ if (S.money < c) return false; S.money -= c; return true; }
+  $('panel').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b || b.disabled) return;
+    const a = b.dataset.act, i = +b.dataset.i;
+    if (a === 'hire' && S.emps.length < cap() && spend(cost(i))) S.emps.push(i);
+    else if (a === 'tier' && spend(TIERS[S.tier + 1].cost)) S.tier++;
+    else if (a === 'branch' && !S.br[i] && spend(BRANCHES[i].cost)) S.br[i] = true;
+    else if (a === 'up' && !S.up[i] && spend(UPGRADES[i].cost)) S.up[i] = true;
+    renderPanel(); save(true);
+  });
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    tab = b.dataset.tab;
+    document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+    renderPanel();
+  });
+  $('work').addEventListener('click', e => {
+    const v = clickVal();
+    S.money += v; S.total += v;
+    const r = $('work').getBoundingClientRect();
+    const f = document.createElement('span');
+    f.className = 'float'; f.textContent = '+$' + fmt(v);
+    f.style.left = (e.clientX - r.left - 16) + 'px'; f.style.top = (e.clientY - r.top - 10) + 'px';
+    $('work').appendChild(f); setTimeout(() => f.remove(), 800);
+  });
+  $('save').onclick = () => save(false);
+  $('reset').onclick = () => {
+    if (confirm('Xóa toàn bộ tiến trình và chơi lại từ đầu?')){ S = fresh(); save(true); renderPanel(); }
+  };
+
+  let toastT;
+  function toast(msg){
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  // ---------- Giao diện ----------
+  function row(title, sub, btn){ return `<div class="item"><div><b>${title}</b><span>${sub}</span></div>${btn}</div>`; }
+  function buyBtn(act, i, c, label, extraOff){
+    return `<button class="buy" data-act="${act}" data-i="${i}" data-cost="${c}" ${extraOff ? 'data-off="1"' : ''}>${label}<br>$${fmt(c)}</button>`;
+  }
+  function renderPanel(){
+    let h = '';
+    if (tab === 'staff'){
+      const mi = mult('inc') * branchMult();
+      STAFF.forEach(s => {
+        const full = S.emps.length >= cap();
+        h += row(`${s.name} <span style="display:inline">(${count(s.id)})</span>`,
+          `${s.desc} · +$${fmt(s.inc * mi)}/giây`,
+          buyBtn('hire', s.id, cost(s.id), full ? 'Hết chỗ' : 'Tuyển', full));
+      });
+    } else if (tab === 'office'){
+      h += row(TIERS[S.tier].name, `Đang có ${TIERS[S.tier].cap} chỗ ngồi`, '<div class="done">Hiện tại</div>');
+      if (S.tier < TIERS.length - 1){
+        const n = TIERS[S.tier + 1];
+        h += row(n.name, `Mở rộng lên ${n.cap} chỗ ngồi`, buyBtn('tier', 0, n.cost, 'Chuyển đến'));
+      } else h += `<p class="rate">Bạn đã có trụ sở lớn nhất. Hãy mở rộng chi nhánh khắp thế giới.</p>`;
+    } else if (tab === 'branch'){
+      BRANCHES.forEach((b, i) => {
+        h += row(b.name, `Tăng ${Math.round(b.bonus * 100)}% toàn bộ thu nhập`,
+          S.br[i] ? '<div class="done">Đã mở</div>' : buyBtn('branch', i, b.cost, 'Mở chi nhánh'));
+      });
+    } else {
+      UPGRADES.forEach((u, i) => {
+        h += row(u.name, u.desc, S.up[i] ? '<div class="done">Đã mua</div>' : buyBtn('up', i, u.cost, 'Mua'));
+      });
+    }
+    $('panel').innerHTML = h;
+    refreshButtons();
+  }
+  function refreshButtons(){
+    document.querySelectorAll('#panel .buy').forEach(b => { b.disabled = b.dataset.off === '1' || S.money < +b.dataset.cost; });
+  }
+  function renderStats(){
+    $('money').textContent = '$' + fmt(S.money);
+    $('rate').textContent = '+$' + fmt(income()) + '/giây';
+    $('slots').textContent = `Chỗ ngồi: ${S.emps.length}/${cap()}`;
+    $('tierName').textContent = TIERS[S.tier].name;
+    $('workSub').textContent = '+$' + fmt(clickVal()) + ' mỗi lần bấm';
+    let r = RANKS[0][1]; RANKS.forEach(x => { if (S.total >= x[0]) r = x[1]; });
+    const nb = S.br.filter(Boolean).length;
+    $('rank').textContent = r + (nb ? ` · ${nb}/${BRANCHES.length} chi nhánh` : '');
+  }
+
+  // ---------- Vẽ văn phòng (isometric) ----------
+  const cv = $('cv'), g = cv.getContext('2d');
+  function poly(pts, fill){ g.beginPath(); pts.forEach((p,i) => i ? g.lineTo(p[0],p[1]) : g.moveTo(p[0],p[1])); g.closePath(); g.fillStyle = fill; g.fill(); }
+  function draw(){
+    const W = cv.width, H = cv.height, T = TIERS[S.tier];
+    g.clearRect(0,0,W,H);
+    g.fillStyle = T.sky; g.fillRect(0,0,W,H);
+    // Nền thành phố, nhiều chi nhánh thì nhiều tòa nhà hơn
+    const nb = S.br.filter(Boolean).length;
+    g.fillStyle = 'rgba(27,42,65,.12)';
+    for (let i = 0; i < 6 + nb * 2; i++){
+      const bw = 40 + (i * 37) % 30, bh = 60 + (i * 53) % 110;
+      g.fillRect((i * 97) % (W - 30), H - bh - 20, bw, bh + 20);
+    }
+    const cols = T.cols, rows = T.rows;
+    const tw = Math.min(110, (W * 0.92) / ((cols + rows) / 2)), th = tw / 2;
+    const ox = W / 2 + (rows - cols) * tw / 4;
+    const oy = (H - (cols + rows) * th / 2) / 2 + 14;
+    // Sàn
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++){
+      const x = ox + (c - r) * tw / 2, y = oy + (c + r) * th / 2;
+      poly([[x,y],[x+tw/2,y+th/2],[x,y+th],[x-tw/2,y+th/2]], (c + r) % 2 ? '#e8eef3' : '#dbe5ec');
+    }
+    // Bàn + nhân viên
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++){
+      const i = r * cols + c;
+      if (i >= T.cap) continue;
+      const x = ox + (c - r) * tw / 2, y = oy + (c + r) * th / 2 + th / 2;
+      const dw = tw * 0.28, dh = th * 0.28, d = tw * 0.1;
+      poly([[x-dw,y],[x,y+dh],[x,y+dh+d],[x-dw,y+d]], '#8b5e3c');
+      poly([[x+dw,y],[x,y+dh],[x,y+dh+d],[x+dw,y+d]], '#6e4a2e');
+      poly([[x,y-dh],[x+dw,y],[x,y+dh],[x-dw,y]], '#b98558');
+      const id = S.emps[i];
+      if (id !== undefined){
+        g.fillStyle = '#20324a'; g.fillRect(x - tw*0.06, y - dh - tw*0.02, tw*0.12, tw*0.09);
+        g.fillStyle = STAFF[id].color;
+        g.beginPath(); g.roundRect(x - tw*0.09, y - dh - tw*0.30, tw*0.18, tw*0.22, 5); g.fill();
+        g.fillStyle = '#f2c9a0';
+        g.beginPath(); g.arc(x, y - dh - tw*0.36, tw*0.075, 0, Math.PI*2); g.fill();
+      }
+    }
+  }
+
+  // ---------- Vòng lặp ----------
+  let prev = performance.now(), acc = 0;
+  function frame(now){
+    const dt = Math.min((now - prev) / 1000, 1); prev = now;
+    const gain = income() * dt;
+    S.money += gain; S.total += gain;
+    acc += dt;
+    if (acc > 0.2){ acc = 0; renderStats(); refreshButtons(); }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  load(); renderPanel(); renderStats();
+  setInterval(() => save(true), 10000);
+  addEventListener('beforeunload', () => save(true));
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
